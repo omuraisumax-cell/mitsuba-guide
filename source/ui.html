@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mitsuba Core 分離試験版</title><link rel="stylesheet" href="/ui.css?v=overview-2"><script defer src="/ui.js?v=overview-2"></script></head>
+<body><main><header><p class="badge">非公式・試験版</p><h1>Mitsuba Core</h1><p>国税庁の公開タックスアンサーを根拠に、一般的な税の質問を調べます。</p><p id="health" role="status"></p></header>
+<section id="chat" aria-label="会話履歴"></section>
+<form id="query"><label for="question">税の質問</label>
+<textarea id="question" required maxlength="800" rows="3"></textarea>
+<p class="hint">本名、住所、マイナンバーなどは入力しないでください。個別の申告判断には使えません。</p>
+<div class="options"><label>税目 <select id="category"><option value="">すべて</option></select></label></div>
+<div class="actions"><button id="send" type="submit">質問する</button> <button id="clear" type="button">会話をクリア</button></div>
+<p id="progress" role="status" aria-live="polite"></p></form>
+<details id="medical-calculator"><summary>令和7年分の医療費控除を計算</summary>
+<p class="hint">2025年分の通常の医療費控除のみ。対象支出と、それぞれに対応する保険金等を入力。還付額や納税額は計算しません。</p>
+<form id="medical-form"><label>総所得金額等（円） <input id="medical-income" type="number" min="0" max="10000000000" step="1" required inputmode="numeric"></label>
+<div id="medical-rows"></div><button id="medical-add" type="button">支出・補てんの組を追加</button>
+<label class="medical-confirm"><input type="checkbox" id="medical-confirm" required> 対象となる医療費を入力し、セルフメディケーション税制を選択しないことを確認</label>
+<button type="submit">控除額を計算する</button><div id="medical-result" role="status" aria-live="polite"></div></form></details>
+
+<details id="basic-calculator"><summary>基礎控除の表を確認（令和6〜8年分）</summary>
+<p class="hint">居住者の通常の所得税申告が対象。給与収入ではなく合計所得金額を入力。死亡・出国に伴う準確定申告等は対象外です。</p>
+<form id="basic-form"><label>対象年分 <select id="basic-year"><option value="2026">令和8年分</option><option value="2025">令和7年分</option><option value="2024">令和6年分</option></select></label>
+<label>合計所得金額（円） <input id="basic-income" type="number" min="0" max="100000000000000" step="1" required inputmode="numeric"></label>
+<label class="medical-confirm"><input type="checkbox" id="basic-confirm" required> 居住者の通常の確定申告が対象であることを確認</label>
+<button type="submit">基礎控除額を確認する</button><div id="basic-result" role="status" aria-live="polite"></div></form></details>
+
+<aside><p>出典：国税庁タックスアンサー。回答は資料の引用を抜粋したもので、公式回答・申告判断ではありません。法令等基準日は適用年分と別です。</p><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/code/index.htm" rel="noreferrer noopener" target="_blank">公式コード一覧</a></aside></main></body></html>

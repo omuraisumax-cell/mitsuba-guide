@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#143d31">
+<title>Mitsuba | 体験デモ</title><link rel="stylesheet" href="./demo.css">
+<script src="./demo-data.js" defer></script><script src="./demo.js" defer></script></head>
+<body><main><header><p class="tag">MITSUBA / 体験デモ</p><h1>税の質問から、根拠まで。</h1><p>架空のケースを選んで、追加確認と結果の見方を試せます。</p></header>
+<section class="panel"><h2>1. 質問を選ぶ</h2><div id="topics" class="topics">
+<button type="button" data-topic="medical" aria-pressed="false">病院代、所得からいくら引ける？</button>
+<button type="button" data-topic="salary" aria-pressed="false">バイト代を所得に直すと？</button></div></section>
+<section class="panel" id="details" hidden><h2>2. 条件を確認する</h2>
+<label for="year">対象年分</label><select id="year"><option value="">選択</option><option value="2024">令和6年</option><option value="2025">令和7年</option><option value="2026">令和8年</option></select>
+<label for="case" id="case-label">架空の条件</label><select id="case"></select><p id="scope" class="hint"></p>
+<button type="button" id="submit" class="primary">結果を見る</button><p id="notice" role="status"></p></section>
+<section class="panel" id="answer" hidden aria-live="polite" tabindex="-1"><p class="tag">確認した条件での試算</p><h2 id="result"></h2><p id="extra"></p><h3>根拠資料（国税庁）</h3><ul id="sources"></ul></section>
+<footer><p>架空例のみ。自由入力、データ送信、AI・検索サーバーへの接続はありません。税額や還付額、申告の可否は判定しません。国税庁の公式サービスではありません。</p>
+<a href="https://github.com/omuraisumax-cell/mitsuba-guide/tree/main/source" rel="noreferrer">公開ソースを見る</a></footer></main></body></html>
