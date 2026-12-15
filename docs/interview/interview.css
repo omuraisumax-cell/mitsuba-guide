@@ -1,0 +1,9 @@
+.demo-nav{margin:.75rem .2rem}
+.interview-panel{min-width:0}
+.step{display:inline-block;margin:0 0 .6rem;padding:.22rem .6rem;border-radius:2rem;background:#ebf3ed;color:#214a38;font-size:.9rem;font-weight:700}
+.choices{display:grid;gap:.55rem;margin:.85rem 0}
+.choices button{text-align:left;overflow-wrap:anywhere}
+.choices button:hover,.interview-actions button:hover{border-color:#176447}
+.interview-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+.result-amount{font-size:clamp(1.25rem,5vw,1.75rem);font-weight:750;color:#143d31;margin:.45em 0}
+#prompt:focus-visible{outline:3px solid #b45f27;outline-offset:4px;border-radius:3px}

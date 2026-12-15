@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#143d31">
+<title>Mitsuba | AIインタビュー体験</title>
+<link rel="stylesheet" href="../demo.css"><link rel="stylesheet" href="./interview.css?v=1">
+<script defer src="../demo-data.js"></script><script defer src="./interview.js?v=1"></script>
+</head>
+<body>
+<main>
+<header>
+<p class="tag">MITSUBA / 架空ケースの体験デモ</p>
+<h1>AIインタビュー</h1>
+<p>必要なことを一問ずつ。最後に、試算と国税庁の根拠を確認できます。</p>
+</header>
+<nav class="demo-nav" aria-label="体験デモ"><a href="../">従来の試算デモへ</a></nav>
+<section class="panel interview-panel" aria-labelledby="prompt">
+<p id="step" class="step"></p>
+<h2 id="prompt" tabindex="-1">何を調べたいですか？</h2>
+<p id="explain">架空の選択肢で、Mitsubaの聞き取りを体験できます。</p>
+<div id="choices" class="choices"></div>
+<p id="hold-reference" hidden><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1131.htm" target="_blank" rel="noreferrer noopener">国税庁 No.1131：2つの制度の選び方</a></p>
+<div id="result" hidden>
+<p id="amount" class="result-amount"></p>
+<p id="detail"></p>
+<h3>確認した架空の条件</h3><ul id="facts"></ul>
+<h3>根拠資料（国税庁）</h3><ul id="sources"></ul>
+</div>
+<div class="interview-actions">
+<button id="back" type="button" hidden>前の質問へ</button>
+<button id="restart" type="button" hidden>最初からやり直す</button>
+</div>
+<noscript><p>選択式の体験にはJavaScriptを有効にしてください。</p></noscript>
+</section>
+<footer>
+<p>このページは架空ケース専用です。AIは呼び出さず、入力の保存や外部送信もありません。税額・還付額や申告の可否は判定しません。国税庁の公式サービスではありません。</p>
+<a href="https://github.com/omuraisumax-cell/mitsuba-guide/tree/main/source" rel="noreferrer">公開ソースを見る</a>
+</footer>
+</main>
+</body>
+</html>
