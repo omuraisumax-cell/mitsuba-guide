@@ -2,8 +2,41 @@
 const get=id=>document.getElementById(id);
 const node=(tag,text,cl)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cl)n.className=cl;return n;};
 const history=[];
+const displayPrefsKey="mitsuba.reading.v1";
+const sizePicker=get("reading-size"),plainPicker=get("reading-plain");
+try{
+ const saved=JSON.parse(localStorage.getItem(displayPrefsKey)||"null");
+ if(["standard","large","extra"].includes(saved?.size))sizePicker.value=saved.size;
+ plainPicker.checked=saved?.plain===true;
+}catch {}
+function applyReading(save){
+ document.documentElement.dataset.readingSize=sizePicker.value;
+ document.documentElement.dataset.explainTerms=plainPicker.checked?"yes":"no";
+ if(save){
+  try{localStorage.setItem(displayPrefsKey,JSON.stringify({size:sizePicker.value,plain:plainPicker.checked}));}catch {}
+ }
+}
+applyReading(false);
+for(const el of [sizePicker,plainPicker])el.addEventListener("change",()=>applyReading(true));
+const taxGlossary=[
+ ["給与所得控除","給与収入から、法律で定められた方法で差し引く金額です。"],
+ ["医療費控除","一定の医療費について、所得から一定額を差し引く制度です。医療費そのものが戻る制度ではありません。"],
+ ["基礎控除","合計所得金額などの条件に応じて、所得から一定額を差し引く制度です。"],
+ ["法令等基準日","資料がどの時点の法令等をもとに書かれたかを示す日です。どの年の申告に適用できるかとは別です。"]
+];
+function renderGlossary(box){
+ const visibleText=[...box.querySelectorAll(".conclusion, h2, .answer-sources a, .answer-sources .hint")].map(n=>n.textContent).join("\n");
+ const terms=taxGlossary.filter(([term])=>visibleText.includes(term));
+ if(!terms.length)return;
+ const section=node("section","","reading-glossary");
+ const dl=node("dl");
+ for(const [term,explanation] of terms)dl.append(node("dt",term),node("dd",explanation));
+ section.append(node("h2","用語の補足（Mitsuba）"),dl);
+ box.append(section);
+}
 let activeQA=null;
 let activePicker=null;
+let openingInterview=false;
 fetch("/api/status").then(r=>r.json()).then(s=>{
   get("health").textContent="収録 "+s.count+"件 / "+(s.model?"ルール＋ローカルQwen4":"検証済みルール＋検索")+" / "+(s.answer_mode==="rerank"?"BGE再ランキング（CPU）":s.answer_mode==="e5_hybrid"?"キーワード＋多言語ベクトル検索":s.answer_mode==="hybrid"?"キーワード・ベクトル検索":"キーワード検索（BM25）");
   if(s.intent_model)get("health").textContent+=" / 質問の整理：ローカルQwen4";
@@ -85,9 +118,9 @@ function select(options){
  for(const [value,text] of options){const o=node("option",text);o.value=value;x.append(o);}
  return x;
 }
-function qaField(form,f,index){
+function qaField(form,f,index,interview=false){
  const group=node("fieldset","","qa-item");group.dataset.field=f.id;
- group.append(node("legend","Q"+(index+1)+"　"+f.label));form.append(group);
+ group.append(node("legend",interview?f.label:"Q"+(index+1)+"　"+f.label));form.append(group);
  if(f.kind==="integer"){
   const x=numberInput(f.max);group.append(labeled("A　"+(f.id.endsWith("age_years")?"年齢（歳）":"金額（円）"),x));
   return ()=>toInt(x,f.max);
@@ -123,18 +156,71 @@ function qaField(form,f,index){
  addRow();sync();group.append(rows,add,remove);
  return ()=>entries.some(e=>e.has.value==="unknown")?null:entries.map(e=>({paid:toInt(e.paid,10**14),reimbursed:e.has.value==="none"?0:toInt(e.reimb,10**14)}));
 }
-function renderQA(box,v,base,steps){
+function interviewControls(form, fields, values, btn, status, steps){
+ const cards=[...form.querySelectorAll(":scope > fieldset")];
+ const marker=node("p","","interview-progress");
+ marker.setAttribute("aria-live","polite");
+ const slot=node("div","","interview-slot");
+ const nav=node("div","","interview-nav");
+ const back=node("button","前の質問へ");back.type="button";
+ const unknown=node("button","今はわからない");unknown.type="button";
+ const exit=node("button","聞き取りを終了");exit.type="button";
+ nav.append(btn,back,unknown,exit);
+ form.insertBefore(marker,cards[0]);
+ marker.after(slot);
+ form.insertBefore(nav,status);
+ // Detach inactive cards so only the current question is validated or tabbable.
+ cards.forEach(card=>card.remove());
+ let position=0;
+ const complete=steps.reduce((n,s)=>n+Object.keys(s).length,0);
+ function show(moveFocus){
+  const card=cards[position];
+  slot.replaceChildren(card);
+  marker.textContent="質問 "+(complete+position+1);
+  btn.textContent=position===cards.length-1?"回答を確認する":"次の質問へ";
+  back.hidden=position===0;
+  status.textContent="";
+  if(moveFocus){
+   card.tabIndex=-1;
+   card.focus({preventScroll:true});
+  }
+ }
+ back.onclick=()=>{if(!btn.disabled&&position>0){position--;show(true);}};
+ unknown.onclick=()=>{
+  if(!btn.disabled)status.textContent="ここで保留にしたよ。この条件がわかるまでは、金額は出さないよ。入力できるようになったら続けてね。";
+ };
+ exit.onclick=()=>{if(!btn.disabled)get("clear").click();};
+ show(false);
+ return ()=>{
+  const value=values[position]();
+  if(value===null||(value===false&&fields[position].id!=="co_resident_parent")){
+   unknown.click();
+   return null;
+  }
+  if(position<cards.length-1){
+   position++;show(true);
+   return null;
+  }
+  return Object.fromEntries(fields.map((f,i)=>[f.id,values[i]()]));
+ };
+}
+function renderQA(box,v,base,steps,interview){
  if(!base||!Array.isArray(v.qa_fields)||!v.qa_fields.length)return;
  const form=node("form","","clarification-form");
- form.append(node("h2","追加質問に答える"));
- const getValues=v.qa_fields.map((f,i)=>qaField(form,f,i));
+ form.append(node("h2",interview?"AIインタビュー":"追加質問に答える"));
+ // In the interview, confirm the medical eligibility gate before asking for money.
+ const fields=interview?[...v.qa_fields].sort((a,b)=>
+  Number(b.id==="eligible_and_no_special_scheme")-Number(a.id==="eligible_and_no_special_scheme")):v.qa_fields;
+ const getValues=fields.map((f,i)=>qaField(form,f,i,interview));
  const btn=node("button","回答を送る");btn.type="submit";form.append(btn);
  const status=node("p","","qa-status");status.setAttribute("role","status");form.append(status);
+ const collect=interview?interviewControls(form,fields,getValues,btn,status,steps):()=>Object.fromEntries(fields.map((f,i)=>[f.id,getValues[i]()]));
  box.append(form);activeQA={form};
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(activeQA?.form!==form||btn.disabled)return;
   let current;
-  try{current=Object.fromEntries(v.qa_fields.map((f,i)=>[f.id,getValues[i]()]));}catch{return;}
+  try{current=collect();}catch{return;}
+  if(current===null)return;
   btn.disabled=true;get("send").disabled=true;get("clear").disabled=true;status.textContent="追加の回答を確認しています…";
   try{
    const next=[...steps,current];
@@ -151,7 +237,7 @@ function renderQA(box,v,base,steps){
       if(old.classList.contains("answer"))old.prepend(node("p","旧結果","hint"));
     }
    }
-   revealReply(render(data,base,next));
+   revealReply(render(data,base,next,interview));
   }catch{status.textContent="回答を処理できませんでした。入力を確認して再度お試しください。";}
   finally{btn.disabled=false;get("send").disabled=false;get("clear").disabled=false;}
  });
@@ -217,7 +303,7 @@ function revealReply(article){
   if(article.isConnected)article.scrollIntoView({block:"start",inline:"nearest"});
  });
 }
-function render(v,base=null,steps=[]){
+function render(v,base=null,steps=[],interview=false){
   const box=node("article","",v.status==="hold"?"hold":"answer");
     const labels={ANSWER:"回答",CONDITIONAL:"条件付き説明",CLARIFY:"追加確認",ABSTAIN:"回答保留"};
   box.append(node("h2",(v.reference_kind==="official_passages"?"関連する制度と資料":v.answer_kind==="overview"?"制度の概要":labels[v.decision])|| (v.status==="hold"?"回答保留":"見つかった根拠")),node("p",ponkunConclusion(v),"conclusion"));
@@ -236,9 +322,10 @@ function render(v,base=null,steps=[]){
   if(v.reason==="calculation"){
     box.append(node("p","この試験版の対応範囲なら、下にある医療費控除や基礎控除のフォームで条件を確認して計算できます。","hint"));
   }
-  renderQA(box,v,base,steps);
+  renderQA(box,v,base,steps,interview);
   renderOverviewPicker(box,v,base);
   renderSources(box,v.sources||[],v.candidates||[],v.reference_kind);
+  renderGlossary(box);
   box.append(node("p","応答 "+(v.elapsed_ms/1000).toFixed(2)+" 秒","hint"));
   renderCalculationTrace(box,v.calculation_trace);
   if(v.qa_calculation_topic==="medical")box.dataset.medicalCurrent="yes";
@@ -246,20 +333,22 @@ function render(v,base=null,steps=[]){
 }
 get("query").addEventListener("submit",async e=>{
  e.preventDefault();
- const form=e.currentTarget,btn=form.querySelector("[type=submit]"),q=get("question").value.trim();
+ const btn=get("send"),q=get("question").value.trim();
  if(q.length<2||btn.disabled)return;
+ const interview=openingInterview;
  closeQA();
+ get("guided-start").hidden=true;
  get("question").blur();
  const year=null,category=get("category").value||null;
  get("chat").append(node("article",q,"question"));
  btn.disabled=true;get("clear").disabled=true;get("progress").textContent="根拠資料を検索・確認しています…";
  try{
- const base={question:q,year,category,history:history.slice(-8)};
+ const base={question:q,year,category:interview?null:category,history:interview?[]:history.slice(-8)};
  const r=await fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(base)});
  const data=await r.json();if(!r.ok) throw Error(data.error||"通信エラー");
  const label=["給与所得控除","医療費控除","所得税率","確定申告の要否"].includes(data.intent_history_topic)?data.intent_history_topic:"";
  const formBase=label?{...base,question:q+"。確認したい論点："+label}:base;
- revealReply(render(data,formBase));
+ revealReply(render(data,formBase,[],interview));
  if(!["privacy","nonpublic_records","external_action"].includes(data.reason)){
   const m=label?q+"。確認したい論点："+label:q;
   history.push(m.length<=800?m:q);if(history.length>8)history.shift();
@@ -271,7 +360,31 @@ get("query").addEventListener("submit",async e=>{
  }
  finally{btn.disabled=false;get("clear").disabled=false;get("progress").textContent="";}
 });
-get("clear").addEventListener("click",()=>{closeQA();history.length=0;get("chat").replaceChildren();get("question").value="";get("question").focus();});
+get("clear").addEventListener("click",()=>{
+ closeQA();history.length=0;get("chat").replaceChildren();get("question").value="";
+ get("guided-start").open=false;get("guided-start").hidden=false;get("guided-status").textContent="";
+ get("question").focus();
+});
+const starterQuestions=new Map([
+ ["medical","医療費控除額を計算したい"],
+ ["salary","給与所得控除はいくら？"],
+ ["basic","基礎控除って何ですか？"]
+]);
+for(const button of get("guided-start").querySelectorAll("[data-starter]")){
+ button.addEventListener("click",()=>{
+  if(get("send").disabled)return;
+  const input=get("question");
+  if(input.value.trim()){
+   get("guided-status").textContent="入力中の質問を残しました。下の「質問する」から送れます。";
+   return;
+  }
+  const prompt=starterQuestions.get(button.dataset.starter);
+  if(!prompt)return;
+  input.value=prompt;
+  openingInterview=button.dataset.starter!=="basic";
+  try{get("query").requestSubmit(get("send"));}finally{openingInterview=false;}
+ });
+}
 const med=get("medical-form");
 function medicalRow(){
  const rows=get("medical-rows"); if(rows.childElementCount>=12)return;
