@@ -57,6 +57,14 @@ class Oracle:
         self.records=load_year_records()
         from phase2.overview_picker import Picker
         self.picker=Picker(service.corpus) if getattr(service,'corpus',None) else None
+        self.passage_index=None
+        if self.picker:
+            from phase2.passage_search import PassageIndex
+            import sqlite3
+            try:
+                self.passage_index=PassageIndex(service.corpus.pages)
+            except sqlite3.OperationalError:
+                pass  # Older SQLite distributions may lack FTS5.
 
     def ask(self,payload,variant="LIVE",codes=None):
         import time
@@ -118,6 +126,13 @@ class Oracle:
                     tr.update(question_parse="overview_picker",stop_stage="clarification",stop_rule=found["reason"])
             if found is None:
                 found=self._legacy(q,yr,category,history,conflict,variant,codes,tr)
+            if variant=="LIVE" and self.passage_index and not conflict and found.get("reason") in {"calculation","model_disabled","not_in_evidence","model_unverified"}:
+                passages=self.passage_index.find(q,yr,category,semantic=tr.get("semantic_candidate_codes",()))
+                if passages:
+                    found["candidates"]=passages
+                    found["reference_kind"]="official_passages"
+                    found["conclusion"]="当てはまるかは、まだ判断できない。関連する国税庁の本文を見つけたよ。"
+                    tr["reference_retrieval"]="sqlite_body_synonyms_and_e5" if tr.get("semantic_candidate_codes") else "sqlite_body_and_official_links"
         found.setdefault("requested_year",yr)
         found.setdefault("decision","ANSWER" if found.get("status")=="answered" else "ABSTAIN")
         found.setdefault("model_attempted",False)
@@ -190,6 +205,8 @@ class Oracle:
                     tr["retrieval_mode"]="bm25_fallback"
                 tr["retrieval"]="ranked"
             tr["article_codes"]=[p["code"] for p in ranked[:8]]
+            if variant=="LIVE" and tr["retrieval_mode"].startswith("e5"):
+                tr["semantic_candidate_codes"]=[p["code"] for p in sorted(ranked,key=lambda p:-(p.get("vector_score") or 0))]
             if not ranked: return hold("not_in_evidence","retrieval")
             if re.search(r"税額|控除額|還付額|納税額",q) and re.search(r"計算して|いくら|何円",q) and re.search(r"\d[\d,.]*\s*[万億千]?円",norm(q)):
                 return hold("calculation","safety",ranked,query)

@@ -29,7 +29,7 @@ function sourceLink(s,u,matched){
   a.href=u.href;a.target="_blank";a.rel="noreferrer noopener";
   return a;
 }
-function renderSources(box,sources,candidates){
+function renderSources(box,sources,candidates,referenceKind){
   const evidence=node("ul");
   const refs=node("ul");
   for(const [items,verified] of [[sources,true],[candidates,false]]){
@@ -37,7 +37,8 @@ function renderSources(box,sources,candidates){
       const u=officialSource(s.url);if(!u)continue;
       const matched=verified&&!s.reference_only;
       const item=node("li");
-      item.append(sourceLink(s,u,matched));
+      const passage=!matched&&s.reference_match==="body"&&s.reference_quote;
+      item.append(sourceLink(passage?{...s,quote:s.reference_quote}:s,u,matched||Boolean(passage)));
       if(matched){
         if(s.quote)item.append(node("blockquote",s.quote));
         if(s.law_as_of)item.append(node("p","法令等基準日："+s.law_as_of,"hint"));
@@ -54,7 +55,9 @@ function renderSources(box,sources,candidates){
   }
   if(refs.childElementCount){
     const details=node("details","","reference-sources");
-    details.append(node("summary","関連資料（回答の根拠としては未確認）"),refs);box.append(details);
+    const visible=referenceKind==="official_passages";
+    details.open=visible;
+    details.append(node("summary",visible?"国税庁の関連資料（適用条件は未判定）":"関連資料（回答の根拠としては未確認）"),refs);box.append(details);
   }
 }
 function closeQA(){
@@ -217,9 +220,9 @@ function revealReply(article){
 function render(v,base=null,steps=[]){
   const box=node("article","",v.status==="hold"?"hold":"answer");
     const labels={ANSWER:"回答",CONDITIONAL:"条件付き説明",CLARIFY:"追加確認",ABSTAIN:"回答保留"};
-  box.append(node("h2",(v.answer_kind==="overview"?"制度の概要":labels[v.decision])|| (v.status==="hold"?"回答保留":"見つかった根拠")),node("p",ponkunConclusion(v),"conclusion"));
+  box.append(node("h2",(v.reference_kind==="official_passages"?"関連する制度と資料":v.answer_kind==="overview"?"制度の概要":labels[v.decision])|| (v.status==="hold"?"回答保留":"見つかった根拠")),node("p",ponkunConclusion(v),"conclusion"));
   const reasons={missing_facts:"事実不足",insufficient_evidence:"根拠未確認",outside_scope:"対象外または安全上の制限",system_limit:"システム上の制限"};
-  if(reasons[v.hold_kind]&&!v.overview_options?.length)box.append(node("p",reasons[v.hold_kind],"hint"));
+  if(reasons[v.hold_kind]&&!v.overview_options?.length&&!v.reference_kind)box.append(node("p",reasons[v.hold_kind],"hint"));
   if(v.intent_topic)box.append(node("p","質問の整理："+v.intent_topic+"（Qwen4）","hint"));
   if(v.intent_followup)box.append(node("p","この論点なら確認すること： "+v.intent_followup,"hint"));
   if(v.requested_year)box.append(node("p",(v.answer_kind==="overview"?"選んだ年分：":"対象年分：")+v.requested_year+"年分","hint"));
@@ -235,7 +238,7 @@ function render(v,base=null,steps=[]){
   }
   renderQA(box,v,base,steps);
   renderOverviewPicker(box,v,base);
-  renderSources(box,v.sources||[],v.candidates||[]);
+  renderSources(box,v.sources||[],v.candidates||[],v.reference_kind);
   box.append(node("p","応答 "+(v.elapsed_ms/1000).toFixed(2)+" 秒","hint"));
   renderCalculationTrace(box,v.calculation_trace);
   if(v.qa_calculation_topic==="medical")box.dataset.medicalCurrent="yes";

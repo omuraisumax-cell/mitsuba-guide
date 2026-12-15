@@ -23,7 +23,7 @@ def make_server(port=PORT,corpus=CORPUS,rerank=False,model_enabled=True,allowed_
         from functools import partial
         intent_guard=partial(permit,queue_timeout=4)
     instance=uuid.uuid4().hex
-    fnames=("app.py","retrieval.py","embedding_e5.py","fetch_e5.py","safety.py","medical_calc_api.py","dated_table.py","ui.html","ui.js","ui.css","mitsuba_core/engine.py","mitsuba_core/__init__.py","phase2/medical_audit.py","phase2/core_answers.py","phase2/corpus/core_expansion_salary.py","phase2/dialog.py","phase2/oracle.py","phase2/filing_guide.py","phase2/intent_assist.py","phase2/concept_overview.py","phase2/followup.py","phase2/overview_picker.py","phase2/rules/__init__.py","pwa.js","sw.js","manifest.webmanifest","offline.html","icon-192.png","icon-512.png")
+    fnames=("app.py","retrieval.py","embedding_e5.py","fetch_e5.py","safety.py","medical_calc_api.py","dated_table.py","ui.html","ui.js","ui.css","mitsuba_core/engine.py","mitsuba_core/__init__.py","phase2/medical_audit.py","phase2/core_answers.py","phase2/corpus/core_expansion_salary.py","phase2/dialog.py","phase2/oracle.py","phase2/filing_guide.py","phase2/intent_assist.py","phase2/concept_overview.py","phase2/followup.py","phase2/overview_picker.py","phase2/passage_search.py","phase2/rules/__init__.py","pwa.js","sw.js","manifest.webmanifest","offline.html","icon-192.png","icon-512.png")
     build=hashlib.sha256(b"\n".join((ROOT/f).read_bytes() for f in fnames if (ROOT/f).is_file())).hexdigest()
     embedding_state={"status":"disabled"}
     if embedding_e5 or answer_mode.startswith("e5"):
@@ -88,7 +88,7 @@ def make_server(port=PORT,corpus=CORPUS,rerank=False,model_enabled=True,allowed_
                     body=body.replace(b"</head>", b'<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><meta name="theme-color" content="#174e39"><script defer src="/pwa.js"></script></head>')
                 return self.send_body(200,ct,body)
             if route.path=="/api/status":
-                return self.send_data(200,{"codename":"mitsuba","count":len(service.corpus.pages),"categories":service.corpus.cats,"bge":bge_state,"embedding":embedding_state,"instance_id":instance,"build_sha256":build,"answer_mode":service.answer_mode,"model":MODEL if service.model else None,"intent_model":MODEL if intent_qwen else None,"corpus_sha256":service.corpus.fingerprint})
+                return self.send_data(200,{"codename":"mitsuba","count":len(service.corpus.pages),"categories":service.corpus.cats,"bge":bge_state,"embedding":embedding_state,"instance_id":instance,"build_sha256":build,"answer_mode":service.answer_mode,"model":MODEL if service.model else None,"intent_model":MODEL if intent_qwen else None,"corpus_sha256":service.corpus.fingerprint,"passage_search":(phase2_service._dialogue.passage_index.stats if phase2_service and phase2_service._dialogue.passage_index else None)})
             if route.path=="/api/search":
                 if self.headers.get("Sec-Fetch-Site")=="cross-site": return self.send_data(403,{"error":"origin"})
                 try:
