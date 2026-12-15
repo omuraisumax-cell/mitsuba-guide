@@ -23,3 +23,7 @@ Mitsuba Coreは、国税庁の公開資料をもとに、一般的な税の質�
 - [国税庁 年分別の確定申告の手引き](https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/index.htm)
 
 国税庁の手引きの転載ではありません。公式資料は上のリンクからご確認ください。
+
+## 開発差分
+
+- [個別質問をローカルで受け付ける変更差分](examples/local-case-intake/)

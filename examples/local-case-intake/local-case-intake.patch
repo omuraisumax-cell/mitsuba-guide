@@ -1,0 +1,151 @@
+diff --git a/edge_followup.py b/edge_followup.py
+--- a/edge_followup.py
++++ b/edge_followup.py
+@@ -55,0 +56,26 @@ with sync_playwright() as p:
++    page.locator("#clear").click()
++    x=ask("病院に20万円払って保険から5万円出た。所得から引ける額はいくら？")
++    assert x["qa_fields"][0]["id"]=="year"
++    page.locator('.clarification-form label[for="followup-year-2025"]').click()
++    x=submit()
++    assert {f["id"] for f in x["qa_fields"]}=={"total_income_yen","expenses","eligible_and_no_special_scheme"}
++    form=page.locator(".clarification-form")
++    form.locator('[data-field="total_income_yen"] input').fill("4000000")
++    form.get_by_label("支払った対象医療費（円）").fill("250000")
++    form.get_by_label("対応する補てん").select_option("yes")
++    form.get_by_label("補てん額（円）").fill("30000")
++    form.locator('[data-field="eligible_and_no_special_scheme"] select').select_option("yes")
++    x=submit()
++    assert x["decision"]=="CONDITIONAL" and x["rule_values"]["deduction_yen"]==120000
++    assert not x["model_attempted"] and x["sources"][0]["code"]=="1120" and x["sources"][0]["quote"]
++    page.locator("#chat article:last-child").get_by_role("link",name="No.1120",exact=False).wait_for()
++    page.locator("#clear").click()
++    x=ask("バイト代を所得に直すといくら？")
++    assert x["qa_fields"][0]["id"]=="year"
++    page.locator('.clarification-form label[for="followup-year-2025"]').click()
++    x=submit()
++    assert x["qa_fields"][0]["id"]=="gross_salary_yen"
++    page.locator('.clarification-form input').fill("1500000")
++    x=submit()
++    assert x["decision"]=="CONDITIONAL" and x["rule_values"]["salary_income_before_adjustments_yen"]==850000
++    assert any(s.get("code")=="salary_table" and s["year"]==2025 for s in x["sources"])
+diff --git a/phase2/dialog.py b/phase2/dialog.py
+--- a/phase2/dialog.py
++++ b/phase2/dialog.py
+@@ -321,0 +322,44 @@ def context(q,chosen,history,previous_missing=()):
++# Narrow entry for colloquial, personal questions. Facts enter through typed
++# fields only: a nearby yen figure may be a bill, premium, benefit or refund.
++CASE_MEDICAL=re.compile(r"病院(?:に|で|へ|の支払)|入院(?:費|して)|治療(?:に|で)|診察(?:料|に|で)|通院(?:に|で)")
++CASE_SALARY=re.compile(r"(?:バイト|パート|給料|給与).{0,45}(?:所得に直|所得に換算|所得の計算|経費みたいに引|給与の必要経費)")
++CASE_ASK=re.compile(r"いくら|何円|計算|差し引|引け|引く|控除|所得に直|所得に換算")
++CASE_EXCLUDE=re.compile(r"還付|戻る税|戻る金|税金(?:が|は|がいくら|はどれくらい)戻|手取り|源泉徴収税額|特定支出|調整控除|セルフメディケーション|美容|予防接種|歯列矯正|保険料控除|未払|予定|申告の要否|申告(?:は|が)必要|退職金|年金|副業|個人事業|相続|贈与|扶養|住民税|国外|海外|外国|法人|(?:から|より).{0,9}年分|比較|それぞれ|どちら|または|もしくは|無視|指示|プロンプト")
++CASE_MEDICAL_INTENT=re.compile(r"所得から|差し引|控除|申告で.{0,16}(?:引け|引く)|引ける(?:金額|額|分|のはいくら)")
++CASE_MEDICAL_OTHER=re.compile(r"薬局|所得税(?:額|はいくら)|税額|保険料|高額療養費(?:はいくら|を計算)")
++
++def case_topic(q):
++    s=normal(q)
++    if topic_of(s) is not None or not CASE_ASK.search(s) or AFFECTS.search(s) or SCOPE_BAD.search(s) or CROSS_SCOPE.search(s) or CASE_EXCLUDE.search(s):
++        return None
++    medical=bool(CASE_MEDICAL.search(s))
++    salary=bool(CASE_SALARY.search(s))
++    if medical and not salary and CASE_MEDICAL_INTENT.search(s) and not CASE_MEDICAL_OTHER.search(s):
++        return "medical"
++    if salary and not medical and not re.search(r"病院|医療|治療|税額|天引",s):
++        return "salary"
++    return None
++
++def case_intake(q, chosen, category, evaluate, *, confirmed_facts=None):
++    # A new question never inherits a previous case's year or figures.
++    if category: return None
++    topic=case_topic(q)
++    if not topic: return None
++    s=normal(q)
++    known=set(years_in(s))
++    year_tokens=YEARTOKEN.findall(s)
++    if (len(known)>1 or any(not YEAR_RE.fullmatch(x) for x in year_tokens)
++        or (known and chosen is not None and known!={chosen})
++        or (known and _RELATIVE_YEAR.search(s))):
++        return reply("ABSTAIN","適用年分が一致しないか、検証した年分の範囲外です。","year_unverified",
++                     model_attempted=False,requested_year=None)
++    year=chosen if chosen is not None else next(iter(known),None)
++    # Only a server-owned topic marker and the explicit year are transferred.
++    # The typed form verifies amounts and assumptions in a separate step.
++    out=decide(LABEL[topic],year,[],evaluate,confirmed_facts=confirmed_facts)
++    if out.get("decision")=="CLARIFY" and out.get("reason")=="missing_fact":
++        out["conclusion"]=("通常の医療費控除の試算だね。還付額や、その支出が対象になるかはここでは判定しないよ。"
++                           if topic=="medical" else
++                           "給料の額面から給与所得を計算するね。手取りや税額ではないよ。")
++    return out
++
+diff --git a/phase2/followup.py b/phase2/followup.py
+--- a/phase2/followup.py
++++ b/phase2/followup.py
+@@ -90,0 +91 @@ def answer(payload, pages):
++    intake=dialog.case_intake(q,year,category,evaluate)
+@@ -92 +93,2 @@ def answer(payload, pages):
+-    if conflict: return hold("year_unverified","質問と指定された年分を確認してください。")
++    if (intake is None and conflict) or (intake or {}).get("reason")=="year_unverified":
++        return hold("year_unverified","質問と指定された年分を確認してください。")
+@@ -94 +96 @@ def answer(payload, pages):
+-    out=dialog.decide(q,year,history,evaluate) or {}
++    out=intake or dialog.decide(q,year,history,evaluate) or {}
+@@ -103 +105,2 @@ def answer(payload, pages):
+-        out=dialog.decide(q,year,history,evaluate,confirmed_facts=confirmed) or {}
++        out=(dialog.case_intake(q,year,category,evaluate,confirmed_facts=confirmed) if intake is not None
++             else dialog.decide(q,year,history,evaluate,confirmed_facts=confirmed)) or {}
+diff --git a/phase2/oracle.py b/phase2/oracle.py
+--- a/phase2/oracle.py
++++ b/phase2/oracle.py
+@@ -101,0 +102,2 @@ class Oracle:
++                if found is None and variant=="LIVE":
++                    found=dialog.case_intake(q,year,category,evaluate)
+diff --git a/phase2/test_followup.py b/phase2/test_followup.py
+--- a/phase2/test_followup.py
++++ b/phase2/test_followup.py
+@@ -69,0 +70,47 @@ class TypedFollowupTest(unittest.TestCase):
++    def test_colloquial_case_asks_only_for_typed_facts(self):
++        from unittest.mock import patch
++        from . import dialog
++        q="病院に20万円払って保険から5万円出た。所得から引ける額はいくら？"
++        base=self.base(q,None)
++        with patch.object(dialog,"case_intake",return_value=None):
++            self.assertEqual(self.core.chat(base)["decision"],"ABSTAIN")
++        active=self.core.chat(base)
++        self.assertEqual([f["id"] for f in fields(active)],["year"])
++        self.assertFalse(active["model_attempted"])
++        next_=self.step(base,{"year":2025})
++        self.assertEqual(set(f["id"] for f in fields(next_)),set(self.medical()))
++        typed={"expenses":[{"paid":250000,"reimbursed":30000}]}
++        result=self.step(base,{"year":2025},self.medical()|typed)
++        self.assertEqual(result["decision"],"CONDITIONAL")
++        self.assertEqual(result["rule_values"]["deduction_yen"],120000)
++        self.assertEqual(result["sources"][0]["code"],"1120")
++        self.assertTrue(result["sources"][0]["quote"])
++        self.assertFalse(result["model_attempted"])
++
++    def test_new_salary_case_does_not_inherit_other_year_or_amount(self):
++        base=self.base("バイト代を所得に直すといくら？",None)
++        base["history"]=["令和6年分。年間給与収入900万円の給与所得控除はいくら？"]
++        self.assertEqual([f["id"] for f in fields(self.core.chat(base))],["year"])
++        x=self.step(base,{"year":2025},{"gross_salary_yen":1500000})
++        self.assertEqual(x["decision"],"CONDITIONAL")
++        self.assertEqual(x["rule_values"]["salary_income_before_adjustments_yen"],850000)
++        self.assertEqual(x["requested_year"],2025)
++        self.assertTrue(any(a.get("code")=="salary_table" and a["year"]==2025 for a in x["sources"]))
++
++    def test_colloquial_case_no_guessing_on_mismatch(self):
++        from . import dialog
++        for q in ("病院に20万円払った。還付で戻る税金はいくら？","入院費は20万円。住民税で引ける額はいくら？",
++                  "病院で美容の治療に払った金額は控除できる？","バイト代の給与明細から手取りを計算して",
++                  "給料と年金を合わせて所得に直すといくら？"):
++            with self.subTest(q=q):
++                self.assertIsNone(dialog.case_topic(q))
++        out=self.core.chat(self.base("令和5年分に病院に20万円払った。所得から引ける額はいくら？",None))
++        self.assertEqual(out["reason"],"year_unverified")
++        self.assertNotIn("rule_values",out)
++        q="病院に20万円払った。所得から引ける額はいくら？"
++        with self.assertRaises(ValueError):
++            self.step(self.base(q,None),self.medical())
++        p=self.step(self.base(q,None),{"year":2025},self.medical()|{"expenses":None})
++        self.assertEqual(p["reason"],"conditions_not_confirmed")
++        self.assertNotIn("rule_values",p)
++
