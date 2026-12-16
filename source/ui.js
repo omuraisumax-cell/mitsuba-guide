@@ -156,53 +156,83 @@ function qaField(form,f,index,interview=false){
  addRow();sync();group.append(rows,add,remove);
  return ()=>entries.some(e=>e.has.value==="unknown")?null:entries.map(e=>({paid:toInt(e.paid,10**14),reimbursed:e.has.value==="none"?0:toInt(e.reimb,10**14)}));
 }
-function interviewControls(form, fields, values, btn, status, steps){
- const cards=[...form.querySelectorAll(":scope > fieldset")];
- const marker=node("p","","interview-progress");
- marker.setAttribute("aria-live","polite");
- const slot=node("div","","interview-slot");
+function interviewControls(form, fields, btn, status, steps, base, topic){
+ const marker=node("p","","interview-progress");marker.setAttribute("aria-live","polite");
+ const title=node("h3","","interview-question");title.tabIndex=-1;
+ const choices=node("div","","interview-picks");
+ const picked=node("p","","hint");
  const nav=node("div","","interview-nav");
  const back=node("button","前の質問へ");back.type="button";
- const unknown=node("button","今はわからない");unknown.type="button";
  const exit=node("button","聞き取りを終了");exit.type="button";
- nav.append(btn,back,unknown,exit);
- form.insertBefore(marker,cards[0]);
- marker.after(slot);
- form.insertBefore(nav,status);
- // Detach inactive cards so only the current question is validated or tabbable.
- cards.forEach(card=>card.remove());
- let position=0;
- const complete=steps.reduce((n,s)=>n+Object.keys(s).length,0);
- function show(moveFocus){
-  const card=cards[position];
-  slot.replaceChildren(card);
-  marker.textContent="質問 "+(complete+position+1);
-  btn.textContent=position===cards.length-1?"回答を確認する":"次の質問へ";
-  back.hidden=position===0;
-  status.textContent="";
-  if(moveFocus){
-   card.tabIndex=-1;
-   card.focus({preventScroll:true});
-  }
+ nav.append(back,exit);btn.hidden=true;
+ form.insertBefore(marker,btn);form.insertBefore(title,btn);form.insertBefore(picked,btn);
+ form.insertBefore(choices,btn);form.insertBefore(nav,btn);
+ const previous=steps.reduce((n,s)=>n+Object.keys(s).length,0);
+ const answers=[];
+ let position=0,ready=null,held=false;
+ const yearOptions=[[2024,"令和6年（2024年）"],[2025,"令和7年（2025年）"],[2026,"令和8年（2026年）"]];
+ function button(label,action){
+  const b=node("button",label);b.type="button";
+  b.onclick=()=>{if(!btn.disabled&&activeQA?.form===form)action();};
+  choices.append(b);return b;
  }
- back.onclick=()=>{if(!btn.disabled&&position>0){position--;show(true);}};
- unknown.onclick=()=>{
-  if(!btn.disabled)status.textContent="ここで保留にしたよ。この条件がわかるまでは、金額は出さないよ。入力できるようになったら続けてね。";
+ function hold(note,focus=true){
+  held=true;ready=null;
+  status.textContent=note;
+  choices.replaceChildren();
+  button("この質問の選択肢に戻る",()=>show(true));
+  back.hidden=position===0;
+  if(focus)choices.firstElementChild.focus({preventScroll:true});
+ }
+ function useExact(){
+  const target=topic==="medical"?get("medical-calculator"):topic==="basic"?get("basic-calculator"):null;
+  if(target){
+   target.open=true;target.scrollIntoView({block:"start"});target.querySelector("summary").focus({preventScroll:true});
+   return;
+  }
+  const input=get("question");
+  if(!input.value.trim())input.value=base.question;
+  input.focus();
+ }
+ function choose(value,label){
+  answers[position]=[value,label];
+  if(position===fields.length-1){
+   ready=Object.fromEntries(fields.map((f,i)=>[f.id,answers[i][0]]));
+   form.requestSubmit(btn);
+  }else{position++;show(true);}
+ }
+ function show(focus){
+  held=false;ready=null;
+  const f=fields[position];
+  marker.textContent="質問 "+(previous+position+1);
+  title.textContent=f.label;
+  picked.textContent=position?"ここまで："+answers.slice(0,position).map(a=>a[1]).join(" ／ "):"";
+  status.textContent="";
+  choices.replaceChildren();back.hidden=position===0;
+  if(f.kind==="year"){
+   for(const [value,label] of yearOptions)button(label,()=>choose(value,label));
+  }else if(f.kind==="choice"){
+   button("はい",()=>choose(true,"はい"));
+   button("いいえ",()=>f.id==="co_resident_parent"?choose(false,"いいえ"):
+    hold("その条件は確認できなかったので、この前提での計算はしないよ。"));
+  }else{
+   const dedicated=topic==="medical"||topic==="basic";
+   button(dedicated?"正確な金額で計算する（専用フォーム）":"正確な値を含めて最初の質問をし直す",useExact);
+   if(dedicated)status.textContent="正確な金額が必要なため、選択肢から推測はしないよ。専用フォームの対応年分をご確認ください。";
+   else status.textContent="この条件は正確な値が必要。選択肢から推測はしないよ。";
+  }
+  button("今はわからない",()=>hold("この条件がわかるまでは、金額や適用の可否は出さないよ。"));
+  if(focus)title.focus({preventScroll:true});
+ }
+ back.onclick=()=>{if(!btn.disabled&&position>0){position--;answers.length=position;show(true);}};
+ exit.onclick=()=>{
+  if(!btn.disabled&&activeQA?.form===form){
+   const message=node("p","聞き取りを終了しました。","hint");message.tabIndex=-1;
+   form.replaceWith(message);activeQA=null;message.focus({preventScroll:true});
+  }
  };
- exit.onclick=()=>{if(!btn.disabled)get("clear").click();};
  show(false);
- return ()=>{
-  const value=values[position]();
-  if(value===null||(value===false&&fields[position].id!=="co_resident_parent")){
-   unknown.click();
-   return null;
-  }
-  if(position<cards.length-1){
-   position++;show(true);
-   return null;
-  }
-  return Object.fromEntries(fields.map((f,i)=>[f.id,values[i]()]));
- };
+ return ()=>held?null:ready;
 }
 function renderQA(box,v,base,steps,interview){
  if(!base||!Array.isArray(v.qa_fields)||!v.qa_fields.length)return;
@@ -211,10 +241,10 @@ function renderQA(box,v,base,steps,interview){
  // In the interview, confirm the medical eligibility gate before asking for money.
  const fields=interview?[...v.qa_fields].sort((a,b)=>
   Number(b.id==="eligible_and_no_special_scheme")-Number(a.id==="eligible_and_no_special_scheme")):v.qa_fields;
- const getValues=fields.map((f,i)=>qaField(form,f,i,interview));
+ const getValues=interview?[]:fields.map((f,i)=>qaField(form,f,i));
  const btn=node("button","回答を送る");btn.type="submit";form.append(btn);
  const status=node("p","","qa-status");status.setAttribute("role","status");form.append(status);
- const collect=interview?interviewControls(form,fields,getValues,btn,status,steps):()=>Object.fromEntries(fields.map((f,i)=>[f.id,getValues[i]()]));
+ const collect=interview?interviewControls(form,fields,btn,status,steps,base,v.topic):()=>Object.fromEntries(fields.map((f,i)=>[f.id,getValues[i]()]));
  box.append(form);activeQA={form};
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(activeQA?.form!==form||btn.disabled)return;
@@ -335,7 +365,7 @@ get("query").addEventListener("submit",async e=>{
  e.preventDefault();
  const btn=get("send"),q=get("question").value.trim();
  if(q.length<2||btn.disabled)return;
- const interview=openingInterview;
+ const guidedStarter=openingInterview;
  closeQA();
  get("guided-start").hidden=true;
  get("question").blur();
@@ -343,12 +373,12 @@ get("query").addEventListener("submit",async e=>{
  get("chat").append(node("article",q,"question"));
  btn.disabled=true;get("clear").disabled=true;get("progress").textContent="根拠資料を検索・確認しています…";
  try{
- const base={question:q,year,category:interview?null:category,history:interview?[]:history.slice(-8)};
+ const base={question:q,year,category:guidedStarter?null:category,history:guidedStarter?[]:history.slice(-8)};
  const r=await fetch("/api/ask",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(base)});
  const data=await r.json();if(!r.ok) throw Error(data.error||"通信エラー");
  const label=["給与所得控除","医療費控除","所得税率","確定申告の要否"].includes(data.intent_history_topic)?data.intent_history_topic:"";
  const formBase=label?{...base,question:q+"。確認したい論点："+label}:base;
- revealReply(render(data,formBase,[],interview));
+ revealReply(render(data,formBase,[],true));
  if(!["privacy","nonpublic_records","external_action"].includes(data.reason)){
   const m=label?q+"。確認したい論点："+label:q;
   history.push(m.length<=800?m:q);if(history.length>8)history.shift();

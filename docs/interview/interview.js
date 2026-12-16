@@ -8,6 +8,23 @@ const shortUnknown=['unknown','今はわからない'];
 // Only these existing, precomputed fictional cases can reach a result.
 const medicalCases={'150000':50000,'200000':0,'250000':30000};
 let answers=[];
+let started=false;
+let matched=[];
+function start(text,focus){
+ const q=text.normalize('NFKC');
+ // Deliberately narrow: static fictional walkthrough, not a tax answer engine.
+ const med=/(医療費|病院代|通院費|治療費)/u.test(q);
+ const sal=/(給与|給料|年収|源泉徴収票)/u.test(q);
+ const special=/(セルフメディ|薬局|市販薬)/u.test(q);
+ matched=topics.filter(([id])=>id==='medical'?med&&!special:sal);
+ if(special)matched=[];
+ started=true;
+ answers=matched.length===1?[matched[0][0]]:[];
+ get('first-question').value='';
+ // Do not echo free text, which might contain private information by mistake.
+ get('asked').textContent=matched.length===1?'質問のテーマ：'+matched[0][1]:'質問を受け付けました。';
+ draw(focus);
+}
 function item(parent,text){
  const li=document.createElement('li');li.textContent=text;parent.append(li);return li;
 }
@@ -24,11 +41,17 @@ function show(s,focus){
  get('choices').replaceChildren();
  get('result').hidden=true;
  get('hold-reference').hidden=true;
- get('back').hidden=!answers.length;
- get('restart').hidden=!answers.length;
+ get('start-question').hidden=started;
+ get('asked').hidden=!started;
+ get('back').hidden=answers.length<2 && !(answers.length===1 && matched.length>1);
+ get('restart').hidden=!started;
  for(const [value,label] of s.options||[]){
   const b=document.createElement('button');b.type='button';b.textContent=label;
-  b.onclick=()=>{answers.push(value);draw(true);};
+  b.onclick=()=>{
+   if(!started){start(label,true);return;}
+   if(value==='unknown-topic'){unmatched(true);return;}
+   answers.push(value);draw(true);
+  };
   get('choices').append(b);
  }
  if(focus)get('prompt').focus();
@@ -36,9 +59,16 @@ function show(s,focus){
 function hold(note,focus){
  show({caption:'ここで保留',prompt:'条件を確認できるまでは、試算しません',note},focus);
 }
+function unmatched(focus){
+ hold('この公開デモで試せるのは医療費控除と給与所得の架空ケースだけです。別の質問は試算しません。',focus);
+}
 function draw(focus=false){
  const [topic,year,third,fourth,paid,benefit]=answers;
- if(!topic){show({prompt:'何を調べたいですか？',note:'どちらも架空のケースで試せます。',options:topics},focus);return;}
+ if(!topic){
+  if(!started){show({caption:'はじめに',prompt:'何を調べたいですか？',note:'上に質問を書くか、下のサンプルを選んでね。',options:topics},focus);return;}
+  if(!matched.length){unmatched(focus);return;}
+  show({prompt:'どちらについて確認したいですか？',options:[...matched,['unknown-topic','どちらでもない']]},focus);return;
+ }
  if(!year){show({prompt:'どの年分ですか？',options:[...Object.entries(years),shortUnknown]},focus);return;}
  if(year==='unknown'){hold('対象年分がわからないと、適用する資料を決められません。',focus);return;}
  if(topic==='salary'){
@@ -78,6 +108,7 @@ function finish(topic,year,caseKey,focus){
  get('result').hidden=false;
  if(focus)get('prompt').focus();
 }
-get('back').onclick=()=>{answers.pop();draw(true);};
-get('restart').onclick=()=>{answers=[];draw(true);};
+get('start-question').onsubmit=e=>{e.preventDefault();const q=get('first-question').value.trim();if(q.length>=2)start(q,true);};
+get('back').onclick=()=>{if(answers.length>1){answers.pop();draw(true);}else if(matched.length>1){answers=[];draw(true);}};
+get('restart').onclick=()=>{answers=[];started=false;matched=[];draw();get('first-question').focus();};
 draw();

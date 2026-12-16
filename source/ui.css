@@ -38,3 +38,5 @@
 .interview-nav{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
 .interview-nav button{min-height:44px}
 .interview-slot .qa-item:focus-visible{outline:2px solid #178059;outline-offset:2px}
+
+.interview-picks{display:grid;gap:.5rem;margin:.65rem 0}.interview-picks button{min-height:44px;text-align:left;overflow-wrap:anywhere}.interview-question{margin:.45rem 0}
