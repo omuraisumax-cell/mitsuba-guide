@@ -40,3 +40,5 @@
 .interview-slot .qa-item:focus-visible{outline:2px solid #178059;outline-offset:2px}
 
 .interview-picks{display:grid;gap:.5rem;margin:.65rem 0}.interview-picks button{min-height:44px;text-align:left;overflow-wrap:anywhere}.interview-question{margin:.45rem 0}
+
+.language-bar{display:flex;align-items:center;justify-content:flex-end;gap:.5rem;margin:0 0 .6rem}.language-bar select{min-height:44px}#mitsuba-japanese[hidden],#mitsuba-english[hidden]{display:none!important}#en-result:not(:empty){margin:1rem 0;padding:.85rem;border:1px solid #adc5b7;border-radius:.6rem;overflow-wrap:anywhere}#en-result form label,#en-query label{display:block;margin:.55rem 0}#en-result input{width:100%;max-width:22rem}#en-result button{min-height:44px}#en-question{width:100%;resize:vertical}

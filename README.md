@@ -38,4 +38,9 @@ Mitsuba Coreは、国税庁の公開資料をもとに、一般的な税の質�
 
 - [公開用のソース一式](source/)
 - [Mitsuba 体験デモ](https://omuraisumax-cell.github.io/mitsuba-guide/)（架空ケースのみ・入力送信なし）
+- [English AI Interview demo](https://omuraisumax-cell.github.io/mitsuba-guide/interview/?lang=en) (fictional cases; questions are not stored or sent)
 - [AIインタビュー体験デモ](https://omuraisumax-cell.github.io/mitsuba-guide/interview/)（医療費・給与所得を一問ずつ確認）
+
+### English preview
+
+The language selector in the local app switches between 日本語 and English. English supports selected overviews and guided calculations for employment income and the basic deduction (2024–2026), plus the 2025 medical expense deduction calculator. The original NTA materials remain in Japanese. The English preview recognizes supported phrases rather than translating arbitrary cases. It does not send questions to external translation or AI services. The public demo is a separate, fictional walk-through for medical expenses and salary, not the local rule engine.

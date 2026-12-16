@@ -498,3 +498,224 @@ function renderCalculationTrace(box, trace){
     box.append(node("p","訂正後の金額はまだ確定していません。最新の情報を下の医療費控除の専用フォームに入力して確認してください。","hint"));
   }
 }
+
+
+/* Offline English entry point: fixed intent phrases and verified rule responses, no translation service. */
+(()=>{
+ const JA=get("mitsuba-japanese"), EN=get("mitsuba-english"), sel=get("mitsuba-language");
+ if(!JA||!EN||!sel)return;
+ const prefs="mitsuba.language.v1";
+ function change(){
+  const en=sel.value==="en";
+  JA.hidden=en; EN.hidden=!en;
+  document.documentElement.lang=en?"en":"ja";
+  document.title=en?"Mitsuba Core | Japan income tax":"Mitsuba Core 分離試験版";
+  try{localStorage.setItem(prefs,sel.value);}catch{}
+ }
+ try{sel.value=localStorage.getItem(prefs)==="en"?"en":"ja";}catch{}
+ sel.addEventListener("change",change);
+ change();
+ const catalog={
+  medical:["medical (?:expense|expenses) deduction|deduction for medical expenses|hospital (?:bill|bills) deduction","医療費控除","Medical expense deduction","1120","This is an income deduction for qualifying medical expenses paid for yourself or relatives who share your household finances. It is not a reimbursement of the expenses or the amount of a tax refund."],
+  salary:["employment income deduction|salary income deduction|salary deduction|employment income|salary income","給与所得控除","Employment income deduction","1410","For Japanese income tax, employment income is gross employment revenue minus the employment income deduction. The deduction depends on annual gross employment revenue."],
+  basic:["basic deduction|basic income tax deduction","基礎控除","Basic deduction","1199","The basic deduction is one of the deductions subtracted from total income when calculating Japanese income tax."],
+  dependent:["dependent deduction|deduction for dependents","扶養控除","Dependent deduction","1180","An income deduction may be available for a relative who meets the conditions for a qualifying dependent under Japanese income tax law."],
+  spouse:["spouse deduction|spousal deduction|deduction for a spouse","配偶者控除","Spouse deduction","1191","An income deduction may be available for a spouse who meets the conditions under Japanese income tax law."],
+  insurance:["social insurance (?:premium )?deduction","社会保険料控除","Social insurance premium deduction","1130","Qualifying social insurance premiums paid for yourself or certain relatives who share your household finances may be deductible."],
+  mortgage:["mortgage tax credit|home loan tax credit|housing loan tax credit","住宅ローン控除","Housing loan tax credit","1211-1","Eligible home purchases or improvements financed with a qualifying loan may qualify for a credit against income tax. This is a tax credit, not a deduction from income."]
+ };
+ const taxYears=[2024,2025,2026];
+ const group=get("en-result"), input=get("en-question"), send=get("en-send");
+ const yrfmt=new Intl.NumberFormat("en-US");
+ let locked=false;
+ const yen=n=>"¥"+yrfmt.format(n);
+ function add(parent,tag,copy,css){const el=node(tag,copy,css);parent.append(el);return el;}
+ function title(text){
+  group.replaceChildren();
+  const h=add(group,"h2",text);h.tabIndex=-1;h.focus({preventScroll:true});
+  requestAnimationFrame(()=>group.scrollIntoView({block:"nearest"}));
+ }
+ function button(parent,label,action){
+  const b=add(parent,"button",label);b.type="button";
+  b.onclick=()=>{if(!locked)action();};return b;
+ }
+ function setBusy(b){
+  locked=b;send.disabled=b;
+  for(const e of group.querySelectorAll("button"))e.disabled=b;
+ }
+ function hold(copy="I could not verify an answer for this question in the English preview. You can switch to Japanese for broader coverage."){
+  title("No verified answer");add(group,"p",copy);
+ }
+ function sources(data,t){
+  if(!Array.isArray(data.sources))return;
+  const seen=new Set(),list=node("ul");
+  for(const s of data.sources){
+   const u=officialSource(s.url);
+   if(!u||seen.has(u.href))continue;
+   seen.add(u.href);
+   const li=add(list,"li","");
+   const label=s.code===t[3]?"NTA No. "+t[3]+" — "+t[2]:"National Tax Agency supporting material";
+   const a=add(li,"a",label+(s.page?" (PDF p. "+s.page+")":"")+" [Japanese]");
+   if(Number.isSafeInteger(s.page)&&s.page>0&&/\.pdf$/i.test(u.pathname))u.hash="page="+s.page;
+   a.href=u.href;a.target="_blank";a.rel="noopener noreferrer";
+   if(s.law_as_of)add(li,"p","Source reference date: "+s.law_as_of,"hint");
+   if(typeof s.quote==="string"&&s.quote){const q=add(li,"blockquote",s.quote);q.lang="ja";}
+  }
+  if(list.childElementCount){add(group,"h3","Official sources");group.append(list);}
+ }
+ function confirmed(data,t){return (data.decision==="ANSWER"||data.decision==="CONDITIONAL")&&Array.isArray(data.sources)&&
+  data.sources.some(s=>s.code===t[3]&&officialSource(s.url));}
+ async function api(path,body){
+  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(!r.ok)throw Error("request rejected");
+  return r.json();
+ }
+ async function overview(key){
+  const t=catalog[key];title("Checking the official source…");setBusy(true);
+  try{
+   const data=await api("/api/ask",{question:t[1]+"とは",year:null,category:null,history:[]});
+   if(!confirmed(data,t)||data.answer_kind!=="overview"){hold();return;}
+   title(t[2]);add(group,"p",t[4]);add(group,"p","General overview only. Conditions may differ by tax year.","hint");
+   sources(data,t);
+  }catch{hold("The local service could not verify this answer.");}
+  finally{setBusy(false);}
+ }
+ function parse(raw){
+  const s=raw.normalize("NFKC").toLowerCase().replace(/[?.!]+$/u,"").trim();
+  for(const [key,t] of Object.entries(catalog)){
+   const name="(?:"+t[0]+")";
+   if(new RegExp("^(?:(?:what (?:is|are)|please explain|explain|tell me about)\\s+(?:the\\s+)?)?"+name+"(?: in japan)?$").test(s))
+    return {key,mode:"overview"};
+   if(!["medical","salary","basic"].includes(key))continue;
+   const action="(?:(?:please )?(?:calculate|estimate) (?:my |the )?|how much is (?:my |the )?|how do i calculate (?:my |the )?)";
+   const m=s.match(new RegExp("^"+action+name+"(?: (?:for|in) (?:tax year )?(20\\d{2}))?$"));
+   if(m)return {key,mode:"calc",year:m[1]?Number(m[1]):null};
+  }
+  if(/^(?:can i deduct (?:hospital bills|medical expenses)|are hospital bills deductible)(?: in japan)?$/.test(s))return {key:"medical",mode:"overview"};
+  // Only take an amount if explicitly identified as annual gross salary in yen.
+  const m=s.match(/^(?:how much is my (?:employment|salary) income if my |calculate (?:my )?(?:salary|employment) income\. my |my )annual gross salary is (?:¥\s*)?([0-9]{1,12}|[0-9]{1,3}(?:,[0-9]{3}){1,3}) (?:yen|jpy)(?: (?:in|for) (?:tax year )?(20\d{2}))?$/);
+  if(m)return {key:"salary",mode:"calc",gross:Number(m[1].replaceAll(",","")),year:m[2]?Number(m[2]):null};
+  return null;
+ }
+ function yearPick(req){
+  if(req.year!==null&&!taxYears.includes(req.year)){
+   hold("This calculation preview covers tax years 2024 to 2026 only. A different year’s rules will not be substituted.");return;
+  }
+  if(req.year!==null){afterYear(req);return;}
+  title("Which tax year?");
+  const p=add(group,"div","","interview-picks");
+  for(const y of taxYears)button(p,String(y),()=>afterYear({...req,year:y}));
+  button(p,"I’m not sure",()=>hold("Select the tax year before calculating. No year is assumed."));
+ }
+ function afterYear(req){
+  const key=req.key;
+  if(key==="salary"&&Number.isSafeInteger(req.gross)){calculate(req,{gross:req.gross});return;}
+  if(key==="medical"){
+   if(req.year!==2025){hold("The English medical expense calculator is currently available for 2025 only. No result was calculated.");return;}
+   title("Are these qualifying expenses under the ordinary medical expense deduction?");
+   add(group,"p","Do not include unrelated insurance payments. The self-medication tax scheme is separate.");
+   const p=add(group,"div","","interview-picks");
+   button(p,"Yes, I have confirmed",()=>exactForm(req));
+   button(p,"No / I’m not sure",()=>hold("No calculation was made because eligibility was not confirmed."));
+   return;
+  }
+  if(key==="basic"){
+   title("Is this a regular income tax return for a resident of Japan?");
+   add(group,"p","Do not use this calculator for a quasi-final return due to death or departure from Japan.");
+   const p=add(group,"div","","interview-picks");
+   button(p,"Yes, I have confirmed",()=>exactForm(req));
+   button(p,"No / I’m not sure",()=>hold("No calculation was made because the required scope was not confirmed."));
+   return;
+  }
+  title("Do you know your annual gross salary?");
+  const p=add(group,"div","","interview-picks");
+  button(p,"Open the exact-amount calculator",()=>exactForm(req));
+  button(p,"I’m not sure",()=>hold("Gross salary before tax for the full year is needed. No amount was assumed."));
+ }
+ function exactForm(req){
+  title(catalog[req.key][2]+" calculator");
+  add(group,"p","Tax year: "+req.year+". Enter exact whole yen in this separate calculator. The interview does not estimate missing amounts.","hint");
+  const form=add(group,"form",""), status=add(group,"p","","hint");status.setAttribute("role","status");
+  const controls={};
+  function money(parent,key,label,max=10000000000){
+   const lab=add(parent,"label",label+" ");
+   const el=add(lab,"input","");el.type="text";el.required=true;el.inputMode="numeric";
+   el.pattern="[0-9]{1,15}";el.autocomplete="off";el.maxLength=String(max).length;
+   controls[key]=el;return el;
+  }
+  const expenses=[];
+  if(req.key==="salary")money(form,"gross","Annual gross salary before tax (JPY)",10**14);
+  else money(form,"income",req.key==="basic"?"Total income, not gross salary (JPY)":"Total income for deduction purposes, not gross salary (JPY)",req.key==="basic"?10**14:10**10);
+  if(req.key==="medical"){
+   const rows=add(form,"div","");
+   const extra=add(form,"button","Add another expense group");extra.type="button";
+   const remove=add(form,"button","Remove last expense group");remove.type="button";
+   function sync(){remove.hidden=expenses.length<=1;extra.disabled=expenses.length>=12;}
+   function row(){
+    const fs=add(rows,"fieldset","");
+    add(fs,"legend","Expense group "+(expenses.length+1));
+    const paid=money(fs,"paid","Paid qualifying expenses (JPY)");
+    const reimbursed=money(fs,"reimbursed","Reimbursement for these same expenses (JPY; enter 0 if none)");
+    expenses.push({paid,reimbursed});sync();
+   }
+   extra.onclick=()=>{if(expenses.length<12)row();};
+   remove.onclick=()=>{if(expenses.length>1){rows.lastElementChild.remove();expenses.pop();sync();}};
+   row();
+  }
+  const calc=add(form,"button","Calculate");calc.type="submit";
+  form.onsubmit=e=>{
+   e.preventDefault();if(locked)return;
+   const vals={};
+   const read=el=>{const n=Number(el.value);if(!/^[0-9]{1,15}$/.test(el.value)||!Number.isSafeInteger(n)||n>10**14)throw Error();return n;};
+   try{
+    if(controls.gross)vals.gross=read(controls.gross);
+    else vals.income=read(controls.income);
+    if(expenses.length)vals.expenses=expenses.map(g=>({paid:read(g.paid),reimbursed:read(g.reimbursed)}));
+    calculate(req,vals);
+   }catch{status.textContent="Use exact whole yen in the allowed range.";}
+  };
+ }
+ async function calculate(req,vals){
+  const t=catalog[req.key];
+  title("Checking the calculation…");setBusy(true);
+  try{
+   if(req.key==="salary"){
+    // A bounded numeric field is the only data inserted in this Japanese adapter request.
+    const data=await api("/api/ask",{question:"年間給与収入が"+vals.gross+"円の給与所得はいくらですか？",year:req.year,category:null,history:[]});
+    const v=data.rule_values;
+    if(!confirmed(data,t)||data.reason!=="rule_result"||!Number.isSafeInteger(v?.salary_income_before_adjustments_yen)||!Number.isSafeInteger(v?.salary_deduction_yen)){hold();return;}
+    title("Employment income — "+req.year);
+    add(group,"p","Employment income before adjustments: "+yen(v.salary_income_before_adjustments_yen));
+    add(group,"p","Employment income deduction: "+yen(v.salary_deduction_yen));
+    add(group,"p","Assumes ordinary income tax treatment for a resident. Before employment income adjustment and specified expenditure deductions. This is not your take-home pay or tax due.","hint");
+    sources(data,t);
+   }else if(req.key==="medical"){
+    const d=await api("/api/calculate/medical",{year:2025,gross_income:vals.income,expenses:vals.expenses,eligible_and_no_special_scheme:true});
+    if(d.status!=="calculated"||!Number.isSafeInteger(d.deduction_yen)){hold();return;}
+    title("Medical expense deduction — 2025");
+    add(group,"p","Deduction: "+yen(d.deduction_yen));
+    add(group,"p","Not a refund or a determination that a particular expense qualifies.","hint");
+    sources({sources:(d.sources||[]).map(url=>({url,code:url.endsWith("/1120.htm")?"1120":null}))},t);
+   }else{
+    const d=await api("/api/calculate/basic-deduction",{year:req.year,total_income:vals.income,ordinary_return_confirmed:true});
+    if(d.source_code!=="1199"||!Number.isSafeInteger(d.yen)){hold();return;}
+    title("Basic deduction — "+req.year);
+    add(group,"p","Deduction: "+yen(d.yen));
+    add(group,"p","Ordinary resident income tax return only. This is not a determination for a death or departure return.","hint");
+    sources({sources:[{code:"1199",url:"https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm",law_as_of:d.law_as_of}]},t);
+   }
+  }catch{hold("The local service could not verify the calculation for these inputs.");}
+  finally{setBusy(false);}
+ }
+ get("en-query").addEventListener("submit",e=>{
+  e.preventDefault();if(locked)return;
+  const request=parse(input.value);
+  if(!request){hold();return;}
+  if(request.mode==="overview")overview(request.key);else yearPick(request);
+ });
+ for(const b of EN.querySelectorAll("[data-en-question]"))b.onclick=()=>{
+  if(locked)return;
+  input.value=b.dataset.enQuestion;
+  get("en-query").requestSubmit(send);
+ };
+})();

@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mitsuba Core 分離試験版</title><link rel="stylesheet" href="/ui.css?v=interview-2"><script defer src="/ui.js?v=interview-2"></script></head>
-<body><main><header><p class="badge">非公式・試験版</p><h1>Mitsuba Core</h1><p>国税庁の公開タックスアンサーを根拠に、一般的な税の質問を調べます。</p><p id="health" role="status"></p>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mitsuba Core 分離試験版</title><link rel="stylesheet" href="/ui.css?v=lang-1"><script defer src="/ui.js?v=lang-1"></script></head>
+<body><main><div class="language-bar"><label for="mitsuba-language">言語 / Language</label> <select id="mitsuba-language"><option value="ja">日本語</option><option value="en">English</option></select></div><section id="mitsuba-japanese" lang="ja"><header><p class="badge">非公式・試験版</p><h1>Mitsuba Core</h1><p>国税庁の公開タックスアンサーを根拠に、一般的な税の質問を調べます。</p><p id="health" role="status"></p>
 <details id="reading-settings"><summary>文字の大きさ・読みやすさ</summary>
 <div class="reading-options"><label for="reading-size">文字サイズ <select id="reading-size"><option value="standard">標準</option><option value="large">大</option><option value="extra">特大</option></select></label>
 <label class="plain-toggle"><input type="checkbox" id="reading-plain"> 税の用語に短い説明をつける</label></div>
@@ -33,4 +33,19 @@
 <label class="medical-confirm"><input type="checkbox" id="basic-confirm" required> 居住者の通常の確定申告が対象であることを確認</label>
 <button type="submit">基礎控除額を確認する</button><div id="basic-result" role="status" aria-live="polite"></div></form></details>
 
-<aside><p>出典：国税庁タックスアンサー。回答は資料の引用を抜粋したもので、公式回答・申告判断ではありません。法令等基準日は適用年分と別です。</p><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/code/index.htm" rel="noreferrer noopener" target="_blank">公式コード一覧</a></aside></main></body></html>
+<aside><p>出典：国税庁タックスアンサー。回答は資料の引用を抜粋したもので、公式回答・申告判断ではありません。法令等基準日は適用年分と別です。</p><a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/code/index.htm" rel="noreferrer noopener" target="_blank">公式コード一覧</a></aside></section><section id="mitsuba-english" lang="en" hidden>
+<header><p class="badge">Unofficial · English preview</p><h1>Mitsuba Core</h1>
+<p>Ask about supported Japanese income tax topics in English. Answers use verified rules and National Tax Agency sources. The original sources remain in Japanese.</p></header>
+<form id="en-query">
+<label for="en-question">Your question</label><textarea id="en-question" rows="3" minlength="2" maxlength="400" required autocomplete="off"></textarea>
+<p class="hint">Do not enter your name, address, taxpayer ID or other personal information. Unsupported questions are not guessed or sent to a translator.</p>
+<div class="actions"><button type="submit" id="en-send">Ask</button></div>
+</form>
+<details><summary>Try an example</summary><div class="interview-picks">
+<button type="button" data-en-question="What is the medical expense deduction?">Explain the medical expense deduction</button>
+<button type="button" data-en-question="Calculate my salary income">Calculate employment income</button>
+<button type="button" data-en-question="Calculate my basic deduction">Calculate the basic deduction</button>
+<button type="button" data-en-question="Calculate my medical expense deduction">Calculate medical expense deduction (2025)</button>
+</div></details><section id="en-result" aria-label="Answer or follow-up"></section>
+<aside><p>Experimental guide, not an official service or an individual tax ruling. The Japanese interface covers more topics.</p></aside>
+</section></main></body></html>
