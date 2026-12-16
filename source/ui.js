@@ -40,7 +40,23 @@ let openingInterview=false;
 fetch("/api/status").then(r=>r.json()).then(s=>{
   get("health").textContent="収録 "+s.count+"件 / "+(s.model?"ルール＋ローカルQwen4":"検証済みルール＋検索")+" / "+(s.answer_mode==="rerank"?"BGE再ランキング（CPU）":s.answer_mode==="e5_hybrid"?"キーワード＋多言語ベクトル検索":s.answer_mode==="hybrid"?"キーワード・ベクトル検索":"キーワード検索（BM25）");
   if(s.intent_model)get("health").textContent+=" / 質問の整理：ローカルQwen4";
-  for(const c of s.categories){const o=node("option",c);o.value=c;get("category").append(o);}
+  const categoryPicker=get("category");
+  const relatedLabels=new Map([
+    ["fufuku","不服申立て"],
+    ["hotei","法定調書"],
+    ["osirase","税のお知らせ"],
+    ["saigai","災害にあったとき"],
+  ]);
+  const related=node("optgroup");
+  related.label="関連情報";
+  for(const key of s.categories){
+    const relatedLabel=relatedLabels.get(key);
+    if(!relatedLabel&&!/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(key))continue;
+    const option=node("option",relatedLabel||key);
+    option.value=key;
+    (relatedLabel?related:categoryPicker).append(option);
+  }
+  if(related.children.length)categoryPicker.append(related);
 }).catch(()=>{get("health").textContent="状態を取得できません。";});
 function officialSource(url){
   try {
