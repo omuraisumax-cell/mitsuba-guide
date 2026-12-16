@@ -1,6 +1,7 @@
 """Retrieve checked tax concepts, not tax conclusions; ask the user to disambiguate."""
 import re
 import threading
+from retrieval import tax_categories
 from . import dialog
 from .concept_overview import ARTICLES, INCOME, reference, overview
 
@@ -62,7 +63,7 @@ class Picker:
             rows,mat=self._prepared
             scores=mat@enc.encode([query],"query")[0]
             ranks=sorted(((float(score),row[0]) for row,score in zip(rows,scores,strict=True)
-                          if not category or pages[row[1]].get("tax_category")==category),reverse=True)
+                          if not category or category in tax_categories(pages[row[1]].get("tax_category"))),reverse=True)
         if not ranks or ranks[0][0]<.846:return []
         best=ranks[0][0]
         return [k for score,k in ranks if score>=max(.846,best-.028)][:3]

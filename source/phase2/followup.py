@@ -1,7 +1,7 @@
 """Typed clarifications. Revalidate each step against the rule, never a model."""
 import time
 from mitsuba_core import engine
-from retrieval import norm, source_sections
+from retrieval import norm, source_sections, tax_categories
 from . import dialog
 from .rules import CODE, evaluate
 
@@ -86,7 +86,7 @@ def answer(payload, pages):
         return hold("outside_scope","非公開記録や識別情報、外部操作を含む依頼には対応しません。")
     if any("セルフメディケーション" in norm(x) for x in [q,*history]) and dialog.topic_of(q) in {None,"medical"}:
         return hold("outside_scope","通常の医療費控除とセルフメディケーション税制を区別できない場合は、この計算を使いません。")
-    if category and category not in {p.get("tax_category") for p in pages.values()}:
+    if category and category not in {c for p in pages.values() for c in tax_categories(p.get("tax_category"))}:
         raise ValueError("category")
     intake=dialog.case_intake(q,year,category,evaluate)
     _,conflict=engine.resolve_year(q,year,history)

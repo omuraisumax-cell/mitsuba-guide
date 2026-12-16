@@ -1,6 +1,6 @@
 """Exact-source concept explanations, independent of personal calculation."""
 import re
-from retrieval import source_sections
+from retrieval import source_sections, tax_categories
 from . import dialog
 
 BASE="https://www.nta.go.jp/taxes/shiraberu/taxanswer/"
@@ -76,7 +76,7 @@ def reference(label,pages,category=None):
         summary=quote.replace("をいいます。","のことです。").replace("に係る所得のことです。","にあたる所得です。",1)
     else:
         return None
-    if category and page.get("tax_category")!=category:return None
+    if category and category not in tax_categories(page.get("tax_category")):return None
     return summary,{k:page[k] for k in ("code","title","url","law_as_of")}|{"quote":quote,"heading":"概要"}
 
 def overview(label,year,pages,category=None):

@@ -55,12 +55,19 @@ def source_sections(page):
     sections=page.get("sections") or [{"heading":"概要","text":page["body"]}]
     return [(str(sec.get("heading") or ""),str(sec.get("text") or "").strip()) for sec in sections if isinstance(sec,dict) and isinstance(sec.get("text"),str) and sec["text"].strip() and not (str(sec.get("heading") or "").strip() in {"対象税目",""} and re.search(r"^ホーム\s|現在法令等|^所得税$|^消費税$|^相続税$|^贈与税$",sec["text"]))]
 
+def tax_categories(raw):
+    """Normalize official compound labels while preserving the source text."""
+    raw = re.sub(r"（[^）]*）|\([^)]*\)", "", str(raw or ""))
+    return frozenset("所得税" if item == "譲渡所得" else item
+                     for item in re.split(r"[、，,/／・\s]+", raw) if item)
+
+
 class Corpus:
     def __init__(self,path):
         source=Path(path).read_bytes()
         self.pages=read_catalog(source)
         self.fingerprint=hashlib.sha256(source).hexdigest()
-        self.cats=sorted({str(p.get("tax_category") or "") for p in self.pages}-{""})
+        self.cats=sorted({c for p in self.pages for c in tax_categories(p.get("tax_category"))})
         self.pages_by_code={p["code"]:p for p in self.pages}
         self.posts={}
         self.pack=[]
@@ -91,7 +98,7 @@ class Corpus:
                 indices,weights=posting
                 bm[indices]+=weights
 
-        eligible=[i for i,p in enumerate(self.pages) if (not category or p.get("tax_category")==category) and (not self.pack[i]["archive"] or year in self.pack[i]["years"])]
+        eligible=[i for i,p in enumerate(self.pages) if (not category or category in tax_categories(p.get("tax_category"))) and (not self.pack[i]["archive"] or year in self.pack[i]["years"])]
         semantic=mode in {"e5","e5_hybrid","e5_rerank"}
         if semantic and self.embedding is None:
             raise ValueError("embedding model unavailable")

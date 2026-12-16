@@ -3,7 +3,7 @@ import re
 import sqlite3
 import threading
 from collections import defaultdict
-from retrieval import norm, source_sections, years, ARCHIVE
+from retrieval import norm, source_sections, years, ARCHIVE, tax_categories
 
 # Common browsing language, not rules or source IDs. Bridges vernacular to words
 # an official source might use. Other subjects use the exact same SQL pipeline.
@@ -88,7 +88,7 @@ class PassageIndex:
         arg=" OR ".join('"'+x+'"' for x in terms)
         def allowed(code):
             p=self.pages[code]
-            if category and p.get("tax_category")!=category:return False
+            if category and category not in tax_categories(p.get("tax_category")):return False
             if (p.get("variant")=="historical_archive" or ARCHIVE.search(p["title"]+" "+p["url"]) or ARCHIVE_BODY.search(p["body"])):
                 return year is not None and year in years(p["body"])
             return True
