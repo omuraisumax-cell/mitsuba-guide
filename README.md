@@ -2,7 +2,15 @@
 
 Mitsuba Coreは、国税庁の公開資料をもとに、一般的な税の質問を調べる試験版です。回答と一緒に、対象年分と根拠を確認できます。手引きに加え、公開用ソースと架空例の体験デモを公開しています。個人運用の試験版は一般公開していません。
 
-SECTION
+## 利用条件・お問い合わせ
+
+Mitsubaのソースコードは、**個人が私的に試用・利用する範囲**であれば、事前の連絡は不要です。
+
+企業・団体・行政機関などでの利用、業務・商用利用、再配布、他のサービスへの組み込みを希望する場合は、**利用前に [GitHub Issues](https://github.com/omuraisumax-cell/mitsuba-guide/issues/new) から作者へご相談ください。** Issueは公開されるため、個人情報・税務資料・社内情報は記載せず、用途の概要だけお知らせください。
+
+### Usage and licensing inquiries
+
+Individuals may try and use the Mitsuba source code for personal, non-commercial purposes without contacting the author first. For organizational, work-related or commercial use, redistribution, or integration into another service, please [contact the author via GitHub Issues](https://github.com/omuraisumax-cell/mitsuba-guide/issues/new) before use. Issues are public; share only a brief description of your intended use, not personal, tax, or confidential information.
 
 ## スマートフォンに追加する
 
