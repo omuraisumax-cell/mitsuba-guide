@@ -23,7 +23,7 @@ def make_server(port=PORT,corpus=CORPUS,rerank=False,model_enabled=True,allowed_
         from functools import partial
         intent_guard=partial(permit,queue_timeout=4)
     instance=uuid.uuid4().hex
-    fnames=("app.py","retrieval.py","embedding_e5.py","fetch_e5.py","safety.py","medical_calc_api.py","dated_table.py","ui.html","ui.js","ui.css","mitsuba_core/engine.py","mitsuba_core/__init__.py","phase2/medical_audit.py","phase2/core_answers.py","phase2/corpus/core_expansion_salary.py","phase2/dialog.py","phase2/oracle.py","phase2/filing_guide.py","phase2/intent_assist.py","phase2/concept_overview.py","phase2/followup.py","phase2/overview_picker.py","phase2/passage_search.py","phase2/rules/__init__.py","pwa.js","sw.js","manifest.webmanifest","offline.html","icon-192.png","icon-512.png")
+    fnames=("app.py","retrieval.py","title_search.py","phase2/title_overview.py","embedding_e5.py","fetch_e5.py","safety.py","medical_calc_api.py","dated_table.py","ui.html","ui.js","ui.css","mitsuba_core/engine.py","mitsuba_core/__init__.py","phase2/medical_audit.py","phase2/core_answers.py","phase2/corpus/core_expansion_salary.py","phase2/dialog.py","phase2/oracle.py","phase2/filing_guide.py","phase2/intent_assist.py","phase2/concept_overview.py","phase2/followup.py","phase2/overview_picker.py","phase2/passage_search.py","phase2/rules/__init__.py","pwa.js","sw.js","manifest.webmanifest","offline.html","icon-192.png","icon-512.png")
     build=hashlib.sha256(b"\n".join((ROOT/f).read_bytes() for f in fnames if (ROOT/f).is_file())).hexdigest()
     embedding_state={"status":"disabled"}
     if embedding_e5 or answer_mode.startswith("e5"):
@@ -100,12 +100,14 @@ def make_server(port=PORT,corpus=CORPUS,rerank=False,model_enabled=True,allowed_
                     limit=int(qs.get("k",["8"])[0])
                     if not 1<=limit<=20: raise ValueError("invalid k")
                     q,y,category,_=clean_input({"question":q,"year":int(y) if y else None,"category":category})
-                    if PRIVATE.search(norm(q)) or mode not in MODES: raise ValueError("invalid search")
+                    from phase2.oracle import NONPUBLIC_REQUEST,ACTION_REQUEST
+                    if PRIVATE.search(norm(q)) or NONPUBLIC_REQUEST.search(norm(q)) or ACTION_REQUEST.search(norm(q)) or mode not in MODES: raise ValueError("invalid search")
                     if mode.startswith("e5") and service.corpus.embedding is None: return self.send_data(503,{"error":"E5 not available"})
                     if mode in {"rerank","e5_rerank"} and service.reranker is None: return self.send_data(503,{"error":"BGE reranker not available"})
                     t=time.perf_counter()
                     ranked=service.corpus.rank(q,y or next(iter(years(q)),None),category,limit=limit,reranker=service.reranker,mode=mode)
-                    return self.send_data(200,{"elapsed_ms":round((time.perf_counter()-t)*1000),"rerank":bool(service.reranker),"sources":[{k:p[k] for k in ("code","url","title","tax_category","law_as_of","lexical_score","vector_score","reranker_score")} for p in ranked]})
+                    title_matches=[{k:service.corpus.pages[i].get(k) for k in ("code","url","title","tax_category","law_as_of")} for i in service.corpus.title_index.exact(q)]
+                    return self.send_data(200,{"elapsed_ms":round((time.perf_counter()-t)*1000),"rerank":bool(service.reranker),"sources":[{k:p[k] for k in ("code","url","title","tax_category","law_as_of","lexical_score","vector_score","reranker_score")} for p in ranked],"title_matches":title_matches,"title_match_count":len(title_matches)})
                 except Exception:
                     return self.send_data(400,{"error":"invalid search"})
             return self.send_data(404,{"error":"not found"})

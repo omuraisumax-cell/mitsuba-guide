@@ -104,7 +104,7 @@ function renderSources(box,sources,candidates,referenceKind){
   }
   if(refs.childElementCount){
     const details=node("details","","reference-sources");
-    const visible=referenceKind==="official_passages";
+    const visible=referenceKind==="official_passages"||referenceKind==="official_titles"||referenceKind==="search_candidates";
     details.open=visible;
     details.append(node("summary",visible?"国税庁の関連資料（適用条件は未判定）":"関連資料（回答の根拠としては未確認）"),refs);box.append(details);
   }
@@ -302,14 +302,14 @@ function ponkunConclusion(v){
  const text=v.conclusion||"";
  if(Object.hasOwn(PONKUN_COPY,text))return PONKUN_COPY[text];
  if(v.reason==="rule_result")return text.replace("国内居住者の通常の所得税申告という前提での説明です。 ","国内居住者の通常の所得税申告を前提にしている。\n");
- if(v.answer_kind==="overview"){
+ if(v.answer_kind==="overview"&&v.reason!=="official_title_overview"){
   return text.replace(/です。/g,"だよ。").replace(/決まります。/g,"決まる。").replace(/引きます。/g,"引く。").replace(/精算します。/g,"精算する。").replace(/確認できます。/g,"確認できる。");
  }
  return text;
 }
 function renderOverviewPicker(box,v,base){
- const labels=v.overview_options;
- if(!base||!Array.isArray(labels)||labels.length<1||labels.length>3)return;
+ const labels=[...(v.overview_options||[]),...(v.additional_overview_options||[])];
+ if(!base||labels.length<1||labels.length>4)return;
  const panel=node("section","","overview-picker");
  const list=node("div","","overview-picks");
  const none=node("button","どれでもない");none.type="button";
@@ -352,7 +352,7 @@ function revealReply(article){
 function render(v,base=null,steps=[],interview=false){
   const box=node("article","",v.status==="hold"?"hold":"answer");
     const labels={ANSWER:"回答",CONDITIONAL:"条件付き説明",CLARIFY:"追加確認",ABSTAIN:"回答保留"};
-  box.append(node("h2",(v.reference_kind==="official_passages"?"関連する制度と資料":v.answer_kind==="overview"?"制度の概要":labels[v.decision])|| (v.status==="hold"?"回答保留":"見つかった根拠")),node("p",ponkunConclusion(v),"conclusion"));
+  box.append(node("h2",(["official_passages","official_titles","search_candidates"].includes(v.reference_kind)?"関連する制度と資料":v.answer_kind==="overview"?"制度の概要":labels[v.decision])|| (v.status==="hold"?"回答保留":"見つかった根拠")),node("p",ponkunConclusion(v),"conclusion"));
   const reasons={missing_facts:"事実不足",insufficient_evidence:"根拠未確認",outside_scope:"対象外または安全上の制限",system_limit:"システム上の制限"};
   if(reasons[v.hold_kind]&&!v.overview_options?.length&&!v.reference_kind)box.append(node("p",reasons[v.hold_kind],"hint"));
   if(v.intent_topic)box.append(node("p","質問の整理："+v.intent_topic+"（Qwen4）","hint"));
@@ -371,6 +371,19 @@ function render(v,base=null,steps=[],interview=false){
   renderQA(box,v,base,steps,interview);
   renderOverviewPicker(box,v,base);
   renderSources(box,v.sources||[],v.candidates||[],v.reference_kind);
+  if(Array.isArray(v.title_matches)&&v.title_matches.length){
+    const details=node("details","","reference-sources");
+    details.open=!(v.sources?.length||v.overview_options?.length);
+    details.append(node("summary","タイトル一致の全資料（"+v.title_matches.length+"件）"));
+    const items=node("ul");
+    for(const s of v.title_matches){
+      const u=officialSource(s.url);if(!u)continue;
+      const item=node("li");item.append(sourceLink(s,u,false));
+      if(s.tax_category)item.append(node("p",s.tax_category,"hint"));
+      items.append(item);
+    }
+    details.append(items);box.append(details);
+  }
   renderGlossary(box);
   box.append(node("p","応答 "+(v.elapsed_ms/1000).toFixed(2)+" 秒","hint"));
   renderCalculationTrace(box,v.calculation_trace);

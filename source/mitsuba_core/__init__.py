@@ -80,7 +80,8 @@ class MitsubaCore:
             ranked=self._service.corpus.rank(q,y,c,limit=limit,mode=self._service.answer_mode,
                                              reranker=self._service.reranker)
         hits=[{**self._articles[p["code"]],"candidate_only":True} for p in ranked]
-        return _envelope({"status":"CANDIDATES","requested_year":y,"sources":hits})
+        title_hits=[{**self._articles[self._service.corpus.pages[i]["code"]],"candidate_only":True,"tax_category":self._service.corpus.pages[i].get("tax_category")} for i in self._service.corpus.title_index.exact(q)]
+        return _envelope({"status":"CANDIDATES","requested_year":y,"sources":hits,"title_matches":title_hits,"title_match_count":len(title_hits)})
 
     def resolve_applicability(self, text, *, tax_year=None):
         """Resolve the requested year, not whether any particular rule applies."""

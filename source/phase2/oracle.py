@@ -124,15 +124,74 @@ class Oracle:
                     found=None
                 if found:
                     tr.update(question_parse="overview_picker",stop_stage="clarification",stop_rule=found["reason"])
+            if variant=="LIVE" and self.picker and (found is None or found.get("reason") in {"model_disabled","model_unverified","not_in_evidence","scope_source_missing","unsupported_scope","year_unverified"}):
+                from phase2.title_overview import offer
+                tc=offer(q,yr,self.service.corpus,category,conflict=conflict)
+                if tc is not None:
+                    found=tc
+                    tr.update(question_parse="title_navigation",retrieval="deterministic_title_search",
+                              stop_stage="clarification" if tc["decision"]=="CLARIFY" else "reading",
+                              stop_rule=tc["reason"])
             if found is None:
                 found=self._legacy(q,yr,category,history,conflict,variant,codes,tr)
-            if variant=="LIVE" and self.passage_index and not conflict and found.get("reason") in {"calculation","model_disabled","not_in_evidence","model_unverified"}:
+            if variant=="LIVE" and self.passage_index and self.service.corpus.has_domain(q) and not conflict and found.get("reason") in {"calculation","model_disabled","not_in_evidence","model_unverified"}:
                 passages=self.passage_index.find(q,yr,category,semantic=tr.get("semantic_candidate_codes",()))
                 if passages:
-                    found["candidates"]=passages
+                    prev=found.get("candidates",[])
+                    seen={x["code"] for x in passages}
+                    found["candidates"]=passages+[dict(x,reference_only=True) for x in prev if x.get("code") not in seen]
                     found["reference_kind"]="official_passages"
                     found["conclusion"]="当てはまるかは、まだ判断できない。関連する国税庁の本文を見つけたよ。"
                     tr["reference_retrieval"]="sqlite_body_synonyms_and_e5" if tr.get("semantic_candidate_codes") else "sqlite_body_and_official_links"
+                    from phase2.title_overview import body_browse
+                    if found.get("reason") in {"model_disabled","not_in_evidence","model_unverified"} and body_browse(q,self.service.corpus):
+                        found.update(decision="CLARIFY",reason="public_passage_candidates",
+                                     conclusion="関連する国税庁の本文が見つかったよ。どの制度を調べたいか、資料を見ながら絞ってね。")
+            if variant=="LIVE" and self.picker:
+                from phase2.title_overview import body_browse
+                if found.get("reason") in {"model_disabled","not_in_evidence","model_unverified"} and found.get("candidates") and self.service.corpus.has_domain(q) and body_browse(q,self.service.corpus):
+                    found.update(decision="CLARIFY",reason="public_search_candidates",
+                        reference_kind=found.get("reference_kind","official_titles"),
+                        conclusion="関連する国税庁の資料を見つけたよ。どの制度について調べたいか確認してね。")
+                if found.get("reason") in {"public_passage_candidates","public_search_candidates"}:
+                    from phase2.title_overview import label
+                    offered=[]
+                    for ref in found.get("candidates",[]):
+                        pg=self.service.corpus.pages_by_code.get(ref.get("code"))
+                        if pg and ref.get("url")==pg.get("url") and label(pg) not in offered:
+                            offered.append(label(pg))
+                    if offered:found["overview_options"]=offered[:3]
+                reading_reason=found.get("reason")
+                reading_hold=reading_reason in {"scope_source_missing","rule_unverified","unverified_source","year_unverified","conflicting_year","unsupported_scope","ambiguous_year"}
+                domain=self.service.corpus.has_domain(q) or bool(self.service.corpus.title_index.spelling(q))
+                if (found.get("decision") in {"ANSWER","CONDITIONAL","CLARIFY"} or reading_hold) and reading_reason not in {"nonpublic_records","external_action","privacy","other_jurisdiction","exceptional_scope"} and domain:
+                    # Date ambiguity may block applicability, never public reference discovery.
+                    browse_year=None if conflict else yr
+                    try:
+                        ranked=self.service.corpus.rank(q,browse_year,category,limit=5,mode=self.service.answer_mode,reranker=self.service.reranker)
+                    except (ValueError,RuntimeError):
+                        ranked=self.service.corpus.rank(q,browse_year,category,limit=5,mode="bm25")
+                    seen={x.get("code") for k in ("sources","candidates") for x in found.get(k,[])}
+                    found.setdefault("candidates",[]).extend({k:p.get(k) for k in ("code","title","url","law_as_of","tax_category")}|{"reference_only":True} for p in ranked if p["code"] not in seen)
+                    if reading_hold and found.get("candidates"):
+                        found["reference_kind"]="search_candidates"
+                        if reading_reason=="conflicting_year" and year is None and phase1.RELATIVE_YEAR.search(q) and not phase1.EXPLICIT_YEAR.search(q):
+                            found["conclusion"]="関連する国税庁の資料は見つかったよ。適用年分はまだ確定していないので、資料から制度を確認してね。"
+                from phase2.title_overview import official_title_refs
+                refs=official_title_refs(self.service.corpus,q)
+                # Literal title recall is independent of the tax answer, score, and top-K.
+                if refs:
+                    found["title_matches"]=refs
+                    found["title_match_count"]=len(refs)
+                if self.passage_index and found.get("reason") in {"title_candidates","ambiguous_concept","official_title_overview"}:
+                    # Only attach search references, never override a checked answer.
+                    # The common loss-carryover expression also has a distinct netting topic.
+                    if "損益繰越" in norm(q):
+                        p=self.service.corpus.pages_by_code.get("2250")
+                        if p and not any(x.get("code")=="2250" for x in found.get("candidates",[])):
+                            found.setdefault("candidates",[]).append({k:p.get(k) for k in ("code","title","url","law_as_of")}|{"reference_only":True})
+        if variant=="LIVE" and found.get("candidates") and found.get("decision","ABSTAIN")=="ABSTAIN" and not found.get("reference_kind"):
+            found["reference_kind"]="search_candidates"
         found.setdefault("requested_year",yr)
         found.setdefault("decision","ANSWER" if found.get("status")=="answered" else "ABSTAIN")
         found.setdefault("model_attempted",False)
@@ -168,10 +227,22 @@ class Oracle:
         first=concept(q,yr,pages,category)
         if first is None and yr is None and self.picker:
             first=self.picker.offer(q,category)
-        if payload["label"] not in (first or {}).get("overview_options",[]):
-            raise ValueError("not an offered topic")
-        selected=overview(payload["label"],yr,pages,category)
-        if selected is None:raise ValueError("verified source unavailable")
+        if first is not None:
+            if payload["label"] not in first.get("overview_options",[])+first.get("additional_overview_options",[]):raise ValueError("not an offered topic")
+            selected=overview(payload["label"],yr,pages,category)
+        else:
+            from phase2.title_overview import select
+            selected=select(q,yr,self.service.corpus,category,payload["label"],conflict)
+            if selected is None and self.service.model is None:
+                # Recompute the deterministic source-only candidate route, rather
+                # than trusting caller-supplied labels or source IDs.
+                from phase2.title_overview import article,label
+                offer=self.ask(payload["base"])
+                if offer.get("reason") in {"public_passage_candidates","public_search_candidates"} and payload["label"] in offer.get("overview_options",[]):
+                    for i,pg in enumerate(self.service.corpus.pages):
+                        if label(pg)==payload["label"]:
+                            selected=article(self.service.corpus,i,yr,category);break
+        if selected is None:raise ValueError("not an offered topic or verified source unavailable")
         return selected|{"elapsed_ms":round((time.perf_counter()-start)*1000),
                          "requested_year":yr,"model_attempted":False}
 
