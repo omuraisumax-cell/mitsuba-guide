@@ -2,6 +2,8 @@
 
 ## 利用者向け
 
+現在はソース公開済み、EXEの配布は準備中です。以下は配布後の操作手順です。
+
 1. [Releases](https://github.com/omuraisumax-cell/mitsuba-guide/releases) の `MitsubaSetup.exe` と SHA256 確認ファイルを取得します。
 2. EXE をダブルクリックすると、付属の Python と NumPy をユーザー専用領域に展開し、国税庁のタックスアンサー番号索引から公開 HTML を取得します。取得は直列・1.1 秒以上の間隔で行い、robots.txt の制限を守ります。初回は **15分以上** かかる場合があります。
 3. SQLite と JSON を生成し、実アプリをループバック限定で起動、医療費控除の No.1120 を根拠付きで回答できるか確認します。

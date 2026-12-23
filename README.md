@@ -4,7 +4,7 @@ Mitsuba Coreは、国税庁の公開資料をもとに、一般的な税の質�
 
 ## Windowsで簡単に導入する（試験版）
 
-[MitsubaSetup.exe の配布ページ](https://github.com/omuraisumax-cell/mitsuba-guide/releases) から取得し、ダブルクリックするだけで専用実行環境、国税庁の公開資料、検索データベースを準備します。最初の動作確認が成功すると「Mitsuba」ショートカットが作られます。GPU・Pythonの事前導入・有料APIキーは不要です。初回は資料取得に15分以上かかる場合があります。Windowsのセキュリティ規則を変更しないでください。
+MitsubaSetup.exe のソースと試験結果を公開しています（バイナリの配布は準備中）。配布後は [Releases](https://github.com/omuraisumax-cell/mitsuba-guide/releases) から取得し、ダブルクリックするだけで専用実行環境、国税庁の公開資料、検索データベースを準備します。最初の動作確認が成功すると「Mitsuba」ショートカットが作られます。GPU・Pythonの事前導入・有料APIキーは不要です。初回は資料取得に15分以上かかる場合があります。Windowsのセキュリティ規則を変更しないでください。
 
 [セットアップの詳細・安全性・再開方法・ビルド手順](installer/README.md)
 
